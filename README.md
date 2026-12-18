@@ -18,6 +18,7 @@ deployments failed. This app is a single place to record deployments and review 
 - Status badges, plus loading, empty and error states in the UI
 - Request validation with Zod and centralised JSON error handling
 - Health-check endpoint
+- Seed script that creates a demo user and 30 sample deployments
 
 ## Tech stack
 
@@ -42,6 +43,7 @@ deployment-tracker/
 │   │   ├── middleware/    auth, validation, errorHandler
 │   │   ├── validators/    Zod schemas
 │   │   ├── app.js         Express app (exported, does not listen)
+│   │   ├── seed.js        demo user and sample data (npm run seed)
 │   │   └── server.js      loads env, connects DB, starts the server
 │   ├── tests/
 │   └── .env.example
@@ -145,6 +147,19 @@ npm run dev
 Check the API at `http://localhost:3000/api/health`, then open
 `http://localhost:5173`, register an account and log in.
 
+### Optional: load demo data
+
+```bash
+cd server
+npm run seed
+```
+
+This creates a demo user (`demo@example.com`) and replaces that user's
+deployments with 30 varied records (12 success, 6 failed, 6 rolled back,
+6 in progress). It only runs when `NODE_ENV` is `development` or `test`, and
+it only touches the demo user's data. Log in as the demo user to see a
+populated Deployments page.
+
 ## Testing
 
 ```bash
@@ -167,9 +182,35 @@ registration, and unauthenticated access to deployments.
 
 ## Screenshots
 
+**Login**
+
 ![Login page](docs/screenshots/login.png)
 
-![Deployments page with filters, status badges and edit/delete actions](docs/screenshots/deployments.png)
+**Invalid credentials error**
+
+![Error message for invalid login](docs/screenshots/invalid-credentials.png)
+
+**Deployments list with status badges**
+
+![Deployments page](docs/screenshots/deployments.png)
+
+**Add deployment**
+
+![Add deployment form](docs/screenshots/adddeployment.png)
+
+**Edit deployment**
+
+![Edit deployment form](docs/screenshots/editdeployment.png)
+
+**Delete confirmation**
+
+![Delete deployment confirmation](docs/screenshots/deletedeployment.png)
+
+**Filters (service, environment, status)**
+
+![Filter example 1](docs/screenshots/filters1.png)
+![Filter example 2](docs/screenshots/filters2.png)
+![Filter example 3](docs/screenshots/filters3.png)
 
 ## AI development experience (Code0)
 
@@ -206,7 +247,7 @@ problems that came up. These are 4 specific tasks:
   the requests in the browser Network tab. The session survived a refresh.
 - **Changes I made:** Corrected the API base URL (`VITE_API_URL` must include
   `/api`) and restarted Vite so it picked up `client/.env`.
-- **Outcome:** Working login and registration flow; commit `[hash]`.
+- **Outcome:** Working login and registration flow; commit `a6cfece`.
 
 ### 3. Deployments page
 
@@ -221,8 +262,8 @@ problems that came up. These are 4 specific tasks:
   confirmed the documents in Atlas, checked that filters and badges behave
   correctly, and saw an error message for invalid input. The browser console
   showed no errors.
-- **Changes I made:** [FILL IN, or "none after review"]
-- **Outcome:** Working deployments page backed by the API; commit `[hash]`.
+- **Changes I made:** none after review
+- **Outcome:** Working deployments page backed by the API; commit `a6cfece`.
 
 ### 4. Debugging a failing registration (found via server logs)
 
@@ -236,6 +277,24 @@ Error"}`, because the error handler hides internals from API responses.
   restarted the server.
 - **Outcome:** Registration returned the user and a token.
 
+### 5. Seed script for demo data
+
+- **Task:** Make the app easy to review by loading realistic sample data.
+- **Prompt:** "Create `server/src/seed.js` that connects to MongoDB, finds or
+  creates a demo user, replaces that user's deployments with 30 varied records
+  across 3 services, all environments and all four statuses, and prints counts
+  per status. Add an npm script `seed`."
+- **How Code0 helped:** Wrote the script and the `seed` npm script, and added a
+  guard so it only runs in development or test environments. It reported the
+  expected counts (success 12, failed 6, rolled back 6, in progress 6) but did
+  not run the script, because it deletes data.
+- **What I verified myself:** Ran `npm run seed` myself. It failed first with
+  the Atlas DNS error (`querySrv ECONNREFUSED`), because the DNS workaround
+  was not applied to the seed script's connection; I fixed that, re-ran it,
+  and confirmed the 30 documents in Atlas.
+- **Changes I made:** Applied the DNS fix so the script connects.
+- **Outcome:** Seed script works; commit `4e6297d`.
+
 ### Other tooling challenges
 
 - **OpenRouter 400 error:** my first large prompt failed with an invalid
@@ -247,12 +306,14 @@ Error"}`, because the error handler hides internals from API responses.
   spaced out prompts.
 - **Copilot CLI provider:** CodeZero could not find the CLI on the PATH, so I
   continued with OpenRouter.
+- **Database-backed tests:** I started an agent task for these but stopped it
+  because it was taking too long, and did not include its output in the repo.
 
 ## Troubleshooting notes (from development)
 
 - **`querySrv ECONNREFUSED` on startup:** some networks fail the Atlas
-  `mongodb+srv` DNS lookup. `server.js` sets public DNS servers for Node as a
-  workaround.
+  `mongodb+srv` DNS lookup. The backend sets public DNS servers for Node as a
+  workaround, which also applies to the seed script.
 - **"Could not connect to any servers":** add your current IP in Atlas under
   Network Access.
 - **Frontend 404 or `ERR_CONNECTION_REFUSED`:** check that the backend is
@@ -264,8 +325,10 @@ Error"}`, because the error handler hides internals from API responses.
 - Automated tests use Node's built-in runner, not Supertest, and cover only
   the health route, 404 handling, registration validation and unauthenticated
   access. Database-backed flows were tested manually.
-- Not implemented: pagination, per-service timeline, and failure-rate statistics
-  and dashboard. [Update this list if you add them.]
+- Not implemented: server-side pagination, per-service timeline, and
+  failure-rate statistics and dashboard. Planned as next steps.
+- No database-backed automated tests yet (planned: Supertest with an in-memory
+  MongoDB).
 - JWTs are stored in `localStorage`, which is simple but exposed to XSS; a
   production app would use httpOnly cookies.
 - No role-based access: any logged-in user can edit any deployment.
